@@ -1,0 +1,23 @@
+
+name: Pending Deployment Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Test Pending Deployment
+    runs-on: ubuntu-latest
+
+    environment:
+      name: Production
+
+    steps:
+      - name: Start deployment
+        run: |
+          echo "Deployment is waiting for approval."
+          echo "Environment: Production"
+
+      - name: Complete deployment
+        run: |
+          echo "Deployment approved successfully."
