@@ -1,0 +1,44 @@
+name: Approve pending deployments
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run ID to approve"
+        required: true
+        default: "46002542693"
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Check run status
+        id: status
+        run: |
+          STATUS=$(gh api repos/$REPO/actions/runs/$RUN_ID --jq .status)
+          echo "Run status: $STATUS"
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+
+      - name: Get approvable environment IDs
+        if: steps.status.outputs.status == 'waiting'
+        id: pending
+        run: |
+          IDS=$(gh api repos/$REPO/actions/runs/$RUN_ID/pending_deployments \
+            --jq '[.[] | select(.current_user_can_approve) | .environment.id]')
+          echo "Approvable IDs: $IDS"
+          echo "ids=$IDS" >> "$GITHUB_OUTPUT"
+
+      - name: Approve
+        if: steps.status.outputs.status == 'waiting' && steps.pending.outputs.ids != '[]'
+        run: |
+          jq -n --argjson ids '${{ steps.pending.outputs.ids }}' \
+            '{environment_ids: $ids, state: "approved", comment: "Deployment approved."}' \
+          | gh api -X POST repos/$REPO/actions/runs/$RUN_ID/pending_deployments --input -
+
+      - name: Nothing to approve
+        if: steps.status.outputs.status != 'waiting' || steps.pending.outputs.ids == '[]'
+        run: echo "No pending deployments for run $RUN_ID."
